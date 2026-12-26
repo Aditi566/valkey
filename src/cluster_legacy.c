@@ -2105,8 +2105,12 @@ void clusterConnAcceptHandler(connection *conn) {
     link->conn = conn;
     connSetPrivateData(conn, link);
 
-    /* Register read handler */
-    connSetReadHandler(conn, clusterReadHandler);
+    /* Do not retain a cluster link that cannot receive messages. */
+    if (connSetReadHandler(conn, clusterReadHandler) == C_ERR) {
+        serverLog(LL_WARNING, "Failed to register read handler for inbound cluster link: %s", strerror(errno));
+        freeClusterLink(link);
+        return;
+    }
 
     /* Count a successfully accepted (inbound) cluster link. This reflects
      * how often peers (re)establish connections to us. */
@@ -5181,8 +5185,12 @@ void clusterLinkConnectHandler(connection *conn) {
         return;
     }
 
-    /* Register a read handler from now on */
-    connSetReadHandler(conn, clusterReadHandler);
+    /* A link without a read handler cannot receive cluster bus messages. */
+    if (connSetReadHandler(conn, clusterReadHandler) == C_ERR) {
+        serverLog(LL_WARNING, "Failed to register read handler for outbound cluster link: %s", strerror(errno));
+        freeClusterLink(link);
+        return;
+    }
 
     /* Count a successfully connected (outbound) cluster link. This reflects
      * how often we (re)connect to peers. */
